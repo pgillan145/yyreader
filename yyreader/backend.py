@@ -1062,10 +1062,8 @@ def quit_series(series, db = None):
 
 def scan(comic, db = None, verbose = False):
     if (verbose):
-        #print(f"scanning {comic.file}'")
         pass
     if (db is None):
-        #print("opening database for scan")
         local_db = connect()
     else:
         local_db = db
@@ -1074,12 +1072,10 @@ def scan(comic, db = None, verbose = False):
 
     folder_id = get_folder_id(comic, db = local_db)
 
-    #print(f"folder_id:{folder_id}")
-
-    #print("getting comic data by series")
     comic_data = get_comic_by_series(comic.series(), comic.issue(), comic.date(), db = local_db)
     if (comic_data is None):
         if (verbose):
+            print("")
             print(f"adding '{comic.file}'")
         try:
             comic_data = add_comic(comic, db = local_db)
@@ -1094,16 +1090,6 @@ def scan(comic, db = None, verbose = False):
             print("closing database, no comic_data")
             local_db.close()
         raise Exception("couldn't add comic to database")
-
-    #print(comic_data['id'])
-
-    #try:
-        #comic_id = cursor.execute('select id from comic_info where series=?', (id, )).fetchone()[0]
-
-    #cursor.execute('delete from comic_label where comic_id = ?', (comic_id, ))
-    #for label in labels:
-    #    count = cursor.execute('select count(*) from label, comic_label where label.id=comic_label.label_id and label.name = ?', (label,)).fetchone()[0]
-    #    cursor.execute('insert into comic_label (label_id,comic_id, ordering) select label.id, ?, ? from label where label.name = ?', (comic_id, count+1, label))
 
     if (db is None):
         print("closing database, done scan")

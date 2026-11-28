@@ -52,9 +52,8 @@ def main():
     i = 0
     for comic_file in sorted(comic_files):
         i = i + 1
-        #if (re.search('Deadpool & Wolverine WWIII', comic_file) is None): continue
         if (args.verbose):
-            print(f"scanning {i} of {len(comic_files)}")
+            print(f"scanning {i} of {len(comic_files)}", end='\r')
         c = comic.comic(comic_file)
         try:
             yyreader.backend.scan(c, verbose = args.verbose, db = db)
