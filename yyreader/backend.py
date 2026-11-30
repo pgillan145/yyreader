@@ -550,7 +550,7 @@ def get_comics_data(sql, db = None):
     for row in rows:
         series = row['series']
         volume = row['volume']
-        m = re.search('^(.+) \((\d\d\d\d)\)$',volume)
+        m = re.search(r'^(.+) \((\d\d\d\d)\)$',volume)
         if (m is not None):
             if (series is None):
                 series = m[1]
@@ -926,9 +926,9 @@ def get_seriess(filter = None):
 
         # Reset the series field based on the path if series is NULL; not sure which stupid thing I did made
         #   this happen.
-        if ((series is None or series == 'None') and volume is not None and re.search('^\d\d\d\d$', volume)):
+        if ((series is None or series == 'None') and volume is not None and re.search(r'^\d\d\d\d$', volume)):
             #print("{} ({}): {}".format(series, volume, path))
-            new_series = re.search('^(.+) \(\d\d\d\d\)$', path.split('/')[2])[1]
+            new_series = re.search(r'^(.+) \(\d\d\d\d\)$', path.split('/')[2])[1]
             new_series = parser.massage_series(new_series, reverse=True)
             #print("series missing from {}, setting to {}".format(path, new_series))
             cursor.execute("update comic_info set series=? where id=? and volume = ?", (new_series, id, volume, ))
@@ -936,8 +936,8 @@ def get_seriess(filter = None):
             series = new_series
 
         # This was fix a database issue where everything used to be in volume instead of series.
-        if (volume is not None and re.search('^(.+) \((\d\d\d\d)\)$', volume) is not None):
-            m = re.search('^(.+) \((\d\d\d\d)\)$', volume)
+        if (volume is not None and re.search(r'^(.+) \((\d\d\d\d)\)$', volume) is not None):
+            m = re.search(r'^(.+) \((\d\d\d\d)\)$', volume)
             series = m[1]
             new_volume = m[2]
             if (series + new_volume not in updates):

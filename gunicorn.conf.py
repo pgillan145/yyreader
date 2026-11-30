@@ -13,3 +13,4 @@ if (eval(yyreader_config['server']['debug'])):
     loglevel = "DEBUG"
 
 
+reload = True
