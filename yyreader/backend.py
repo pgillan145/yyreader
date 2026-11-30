@@ -15,8 +15,6 @@ from . import comic, parser
 
 config = None
 
-config = None
-
 def connect():
     global config
     if (config is None):
@@ -207,7 +205,7 @@ def add_comic(comic, db = None):
     with open(cover_file, 'bw') as f:
         f.write(cover_data)
 
-    comic_data = get_comic_by_id(comic_id, db = local_db)
+    comic_data = get_comic_data_by_id(comic_id, db = local_db)
 
     if (db is None):
         local_db.close();
@@ -310,6 +308,17 @@ def delete_beacon(name, db = None):
         local_db.close()
     
 
+#def generate_cover(comic, force = False):
+#    hash = comic.md5()
+#    cover_file = get_cover_file(id, hash)
+#
+#    if (!os.path.isfile(cover_file) or force is True):
+#        cover_data = comic.page(1, crop = False, thumbnail=True)
+#
+#        with open(cover_file, 'bw') as f:
+#            f.write(cover_data)
+
+
 def get_beacon(name, db = None):
     beacon = None
     if (db is None):
@@ -344,19 +353,19 @@ def get_beacons():
     db.close()
     return beacons
 
-def get_comic_by_series(series, issue, date, db = None):
+def get_comic_data_by_series(series, issue, date, db = None):
     yacreader_date = convert_date_to_yacreader(date)
 
     sql = { 'select': 'comic_info.volume, comic_info.number as issue, comic_info.date, comic_info.id, comic.path, comic_info.read, comic_info.currentPage, comic_info.hash, comic.id as comic_id, comic_info.publisher, comic_info.series', 'from':'comic_info, comic', 'where':'comic.comicInfoId=comic_info.id and comic_info.series = ? and comic_info.number = ? and comic_info.date = ?', 'params':[series, issue, yacreader_date]}
 
-    return get_comic(sql, db = db)
+    return get_comic_data(sql, db = db)
 
-def get_comic_by_id(id, db = None):
+def get_comic_data_by_id(id, db = None):
     sql = { 'select': 'comic_info.volume, comic_info.number as issue, comic_info.date, comic_info.id, comic.path, comic_info.read, comic_info.currentPage, comic_info.hash, comic.id as comic_id, comic_info.publisher, comic_info.series', 'from':'comic_info, comic', 'where':'comic.comicInfoId=comic_info.id and comic_info.id = ?', 'params':[id]}
 
-    return get_comic(sql, db = db)
+    return get_comic_data(sql, db = db)
 
-def get_comic(sql, db = None):
+def get_comic_data(sql, db = None):
     #print("get_comic()", sql)
     if (sql is None):
         raise Exception("SQL not defined")
@@ -439,7 +448,7 @@ def get_comic(sql, db = None):
 
     return comic_data
 
-def get_comics_by_current(db = None):
+def get_comics_data_by_current(db = None):
     if (db is None):
         local_db = connect()
     else:
@@ -471,7 +480,7 @@ def get_comics_by_current(db = None):
         if (c['read'] is False):
             comics.append(c)
         else:
-            series_comics = get_comics_by_series(sv, db = local_db)
+            series_comics = get_comics_data_by_series(sv, db = local_db)
             #print("last_read:", sv, i, c['date'], c['read'])
             for c2 in sorted(series_comics, key = lambda x:(x['date'])):
                 #print("          ", c2['series'], c2['volume'], c2['issue'], c2['date'], c2['read'])
@@ -484,7 +493,7 @@ def get_comics_by_current(db = None):
 
     return sorted(comics, key = lambda x:(x['date'], x['series'], x['issue']))
 
-def get_comics_by_date(year, month, db = None):
+def get_comics_data_by_date(year, month, db = None):
     #print(month)
     zmonth = month
     #print(month)
@@ -495,9 +504,9 @@ def get_comics_by_date(year, month, db = None):
             'params': []
         }
 
-    return get_comics(sql, db = db)
+    return get_comics_data(sql, db = db)
 
-def get_comics_by_series(series, db = None, filter = None):
+def get_comics_data_by_series(series, db = None, filter = None):
     volume = ''
 
     m = re.search(r'^(.+) \((\d\d\d\d(-\d)?)\)$', series)
@@ -514,9 +523,9 @@ def get_comics_by_series(series, db = None, filter = None):
     if (filter):
         add_filter(sql, filter)
 
-    return get_comics(sql, db = db)
+    return get_comics_data(sql, db = db)
 
-def get_comics(sql, db = None):
+def get_comics_data(sql, db = None):
     if (db is None):
         local_db = connect()
     else:
@@ -553,10 +562,11 @@ def get_comics(sql, db = None):
         current_page = row['currentPage']
         #print("date:{}, series:{}, volume:{}".format(date, series, volume))
 
-        comics.append(get_comic_by_id(id, db = local_db))
+        comics.append(get_comic_data_by_id(id, db = local_db))
     if (db is None):
         local_db.close()
     return sorted(comics, key=lambda x:(x['date'], x['series'], x['volume']) )
+
 
 def get_cover(id, hash = None):
     cover_data = None
@@ -565,11 +575,15 @@ def get_cover(id, hash = None):
         cover_data = f.read()
     return cover_data
 
+
 def get_cover_file(id, hash = None):
     if (hash is None):
-        comic = get_comic_by_id(id)
+        comic = get_comic_data_by_id(id)
         hash = comic['hash']
-    cover_file = config['default']['cache_dir'] + '/covers/' + hash + '.jpg'
+
+    cover_dir = config['default']['cache_dir'] + '/covers/'
+    os.makedirs(cover_dir, exist_ok = True)
+    cover_file = cover_dir + hash + '.jpg'
 
     return cover_file
 
@@ -618,7 +632,7 @@ def get_history(db = None, filter = None):
         add_filter(sql, filter)
 
     #print(build_sql(sql))
-    comics = get_comics(sql, db = db)
+    comics = get_comics_data(sql, db = db)
     for c in comics:
         if (c['current_page'] is None or c['current_page'] == 0):
             c['current_page'] = 1
@@ -677,9 +691,9 @@ def get_head_comic(id, db = None):
         local_db = db
     cursor = local_db.cursor()
 
-    y = get_comic_by_id(id, db = local_db)
+    y = get_comic_data_by_id(id, db = local_db)
     while (y['fore_id'] is not None):
-        y = get_comic_by_id(y['fore_id'], db = local_db)
+        y = get_comic_data_by_id(y['fore_id'], db = local_db)
 
     if (db is None):
         local_db.close()
@@ -708,9 +722,9 @@ def get_next_comic(id, db = None, traversal = 'date'):
 
     comic_data = None
 
-    y = get_comic_by_id(id, db = local_db)
+    y = get_comic_data_by_id(id, db = local_db)
     if (y['aft_id'] is not None):
-        comic_data = get_comic_by_id(y['aft_id'], db = local_db)
+        comic_data = get_comic_data_by_id(y['aft_id'], db = local_db)
     else:
         head = get_head_comic(id, db = local_db)
 
@@ -718,7 +732,7 @@ def get_next_comic(id, db = None, traversal = 'date'):
             (year, month) = head['date'].strftime('%Y|%-m').split('|')
             year = int(year)
             month = int(month)
-            issues = get_comics_by_date(year, month, db = local_db)
+            issues = get_comics_data_by_date(year, month, db = local_db)
             i = 0
             for issue in issues:
                 if (issue['id'] == head['id']):
@@ -742,10 +756,10 @@ def get_next_comic(id, db = None, traversal = 'date'):
                     (year, month) = get_next_date(year, month, db = local_db)
                     if (year is None or month is None):
                         break
-                    issues = get_comics_by_date(year, month, db = local_db)
+                    issues = get_comics_data_by_date(year, month, db = local_db)
                     current = -1
         elif (traversal == 'current'):
-            current_comics = get_comics_by_current(db = local_db)
+            current_comics = get_comics_data_by_current(db = local_db)
             for c in current_comics:
                 if (c['date'] >= head['date'] and c['id'] != head['id']):
                     comic_data = c
@@ -791,17 +805,17 @@ def get_previous_comic(id, db = None, traversal = 'date'):
     cursor = local_db.cursor()
 
     comic_data = None
-    y = get_comic_by_id(id, local_db)
+    y = get_comic_data_by_id(id, local_db)
 
     if (y['fore_id'] is not None):
-        comic_data = get_comic_by_id(y['fore_id'], db = local_db)
+        comic_data = get_comic_data_by_id(y['fore_id'], db = local_db)
     else:
         if (traversal == 'date'):
             (year, month) = y['date'].strftime('%Y|%-m').split('|')
             year = int(year)
             month = int(month)
             #print(year, month)
-            issues = get_comics_by_date(year, month, db = local_db)
+            issues = get_comics_data_by_date(year, month, db = local_db)
 
             i = len(issues) - 1
             for issue in list(reversed(issues)):
@@ -827,10 +841,10 @@ def get_previous_comic(id, db = None, traversal = 'date'):
                     (year, month) = get_previous_date(year, month, db = local_db)
                     if (year is None or month is None):
                         break
-                    issues = get_comics_by_date(year, month, db = local_db)
+                    issues = get_comics_data_by_date(year, month, db = local_db)
                     current = len(issues)
         elif (traversal == 'current'):
-            current_comics = get_comics_by_current(db = local_db)
+            current_comics = get_comics_data_by_current(db = local_db)
             current_comics = sorted(current_comics, key = lambda x:(x['date']), reverse = True)
             for c in current_comics:
                 if (c['date'] <= y['date'] and c['id'] != y['id']):
@@ -1072,7 +1086,7 @@ def scan(comic, db = None, verbose = False):
 
     folder_id = get_folder_id(comic, db = local_db)
 
-    comic_data = get_comic_by_series(comic.series(), comic.issue(), comic.date(), db = local_db)
+    comic_data = get_comic_data_by_series(comic.series(), comic.issue(), comic.date(), db = local_db)
     if (comic_data is None):
         if (verbose):
             print("")
@@ -1167,7 +1181,7 @@ def update_read_log(id, page, page_count = None, db = None):
         cursor.execute('update comic_info set read = TRUE where comic_info.id = ?', (id, ))
         cursor.execute('update read_log set end_date = DATETIME("now","localtime"), mod_date = DATETIME("now","localtime") where end_date is NULL and comicInfoID = ?', (id,))
 
-        c = get_comic_by_id(id, db = local_db)
+        c = get_comic_data_by_id(id, db = local_db)
         if (c is not None):
             cursor.execute('delete from quit_series where series = ? and volume = ?', (c['series'], c['volume'], ))
         local_db.commit()

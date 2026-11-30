@@ -152,10 +152,10 @@ def arc(arc = None):
     home = get_home_link()
     cursor = db.cursor()
     comics = []
-    #TODO: backend.get_comics_by_arc()
+    #TODO: backend.get_comics_data_by_arc()
     #TODO: Fix navigation.
     for row in cursor.execute('select id, storyArc, comicInfoId from comic_info_arc where storyArc=?', (arc,)).fetchall():
-        comics.append({ 'yacreader':backend.get_comic_by_id(row['comicInfoId'], db = db) })
+        comics.append({ 'yacreader':backend.get_comic_data_by_id(row['comicInfoId'], db = db) })
 
     db.close()
     nav = { 'home':home }
@@ -184,13 +184,13 @@ def arclink(aft_id = None, fore_id = None):
         if (arclinkskip is not None):
             continue
 
-        arc_issue = backend.get_comic_by_id(row['comicInfoId'], db=db)
+        arc_issue = backend.get_comic_data_by_id(row['comicInfoId'], db=db)
         if (arc_issue['fore_id'] is not None):
             continue
         previous_issue = None
 
         i = 0
-        comics = backend.get_comics_by_series(arc_issue['series'])
+        comics = backend.get_comics_data_by_series(arc_issue['series'])
         for i in range(0, len(comics)):
             if (arc_issue['id'] == comics[i]['id'] and i > 0):
                 row = cursor.execute('select id, storyArc, comicInfoId from comic_info_arc where comicInfoId=?', (comics[i-1]['id'],)).fetchone()
@@ -233,8 +233,8 @@ def current():
     forth = None
     home = None
 
-    #for y in backend.get_comics_by_date(1986, 1):
-    for y in backend.get_comics_by_current():
+    #for y in backend.get_comics_data_by_date(1986, 1):
+    for y in backend.get_comics_data_by_current():
         short_series = '{} ({})'.format(y['series'][0:25], y['series'])
         items.append({ 'yacreader': y, 'date':y['date'].strftime('%m/%d/%Y'), 'short_series':short_series, 'datelink':'/dates/{}'.format(y['date'].strftime('%Y/%m')) })
 
@@ -291,7 +291,7 @@ def dates(year = None, month = None):
         if (next_year is not None):
             forth = { 'url':'/dates/{}/{}'.format(next_year, next_month), 'text':'{}/{}'.format(next_month, next_year) }
 
-        for y in backend.get_comics_by_date(year, month):
+        for y in backend.get_comics_data_by_date(year, month):
             short_series = '{} ({})'.format(y['series'][0:25], y['series'])
             items.append({ 'yacreader': y, 'date':y['date'].strftime('%m/%d/%Y'), 'short_series':short_series, 'datelink':'/dates/{}'.format(y['date'].strftime('%Y/%m')) })
 
@@ -314,14 +314,14 @@ def cover(id):
     #if (id in comic_cache):
     #    cover_file = comic_cache[id]['cover']
     #else:
-    #    y = backend.get_comic_by_id(id)
+    #    y = backend.get_comic_data_by_id(id)
     #    comic_cache[id] = {}
     #    comic_cache[id]['yacreader'] = y
     #    comic_cache[id]['comic'] = comic.comic(comic_dir + '/' + y['path'])
     #    cover_file = backend.get_cover_file(id, hash = y['hash'])
     #    comic_cache[id]['cover'] = cover_file
     #    comic_cache[id]['date'] = datetime.now()
-    y = backend.get_comic_by_id(id)
+    y = backend.get_comic_data_by_id(id)
     cover_file = backend.get_cover_file(id, hash = y['hash'])
 
     cover_data = None
@@ -449,20 +449,20 @@ def login():
 
 @app.route('/update/<int:id>')
 def update(id):
-    y = backend.get_comic_by_id(id)
+    y = backend.get_comic_data_by_id(id)
     nav = { 'home':get_home_link() }
     return render_template('update.html', yacreader = y, nav = nav, labels = backend.get_labels())
 
 @app.route('/link/<int:aft_id>')
 @app.route('/link/<int:aft_id>/<int:fore_id>')
 def link(aft_id, fore_id = None):
-    y = backend.get_comic_by_id(aft_id)
+    y = backend.get_comic_data_by_id(aft_id)
     if (y['fore_id'] is not None):
         backend.unlink(aft_id)
     else:
         if (fore_id is None):
             # Get the previous series
-            issues = backend.get_comics_by_series(y['series'])
+            issues = backend.get_comics_data_by_series(y['series'])
             i = 0
             while (i < len(issues)):
                 if (issues[i]['issue'] == y['issue'] and (i > 0)):
@@ -503,7 +503,7 @@ def read(id, page = None, zoom = 1, section = 1):
     #   largely unecessary (I only started caching the 'comic.py' object in the first place so the temp directory didn't get obliterated
     #   every time the object was destroyed, necessitating a lengthy decompression on every read.)
     # This isn't in the cache because subsequent views won't refect the currentPage values.
-    #y = backend.get_comic_by_id(id)
+    #y = backend.get_comic_data_by_id(id)
     #if (id in comic_cache):
     #    #yacreader = comic_cache[id]['yacreader']
     #    c = comic_cache[id]['comic']
@@ -515,7 +515,7 @@ def read(id, page = None, zoom = 1, section = 1):
     #    comic_cache[id]['comic'] = c
     #    comic_cache[id]['date'] = datetime.now()
 
-    y = backend.get_comic_by_id(id)
+    y = backend.get_comic_data_by_id(id)
     c = comic.comic(comic_dir + '/' + y['path'])
 
     if (page is None):
@@ -559,7 +559,7 @@ def read(id, page = None, zoom = 1, section = 1):
         home = {'url':'/current', 'text':'Currently Reading'}
     if (traversal == 'series'):
         # If the user was looking specifically at the issues in a particular series, then the page turns on the first and last pages will go the prev/next issues.
-        issues = backend.get_comics_by_series(y['series'])
+        issues = backend.get_comics_data_by_series(y['series'])
         i = 0
         while (i < len(issues)):
             if (issues[i]['issue'] == y['issue'] and (i > 0) and back is None):
@@ -645,7 +645,7 @@ def page(id, page, zoom = 1, section = 1):
     #    y = comic_cache[id]['yacreader']
     #    c = comic_cache[id]['comic']
     #else:
-    #    y = backend.get_comic_by_id(id)
+    #    y = backend.get_comic_data_by_id(id)
     #    c = comic.comic('/Volumes/Media/Comics/' + y['path'])
     #    comic_cache[id] = {}
     #    comic_cache[id]['yacreader'] = y
@@ -653,7 +653,7 @@ def page(id, page, zoom = 1, section = 1):
     #    comic_cache[id]['cover'] = backend.get_cover_file(id, hash = y['hash'])
     #    comic_cache[id]['date'] = datetime.now()
 
-    y = backend.get_comic_by_id(id)
+    y = backend.get_comic_data_by_id(id)
     c = comic.comic(f"{config['default']['comic_dir']}/{y['path']}")
 
     if (page < 0): page = 1
@@ -723,7 +723,7 @@ def series(series = None):
     filter = get_filter()
 
     series = urllib.parse.unquote(series)
-    for y in backend.get_comics_by_series(series, filter = filter):
+    for y in backend.get_comics_data_by_series(series, filter = filter):
         items.append({ 'yacreader': y, 'date':y['date'].strftime('%m/%d/%Y'), 'datelink':'/dates/{}#{}'.format(y['date'].strftime('%Y/%m'), y['id']) })
 
     traversal_method = request.cookies.get('traversal')

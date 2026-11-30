@@ -26,6 +26,7 @@ xml_map = { 'Characters':'a_characters', 'Publisher':'publisher', 'Number':'issu
 config = minorimpact.config.getConfig(script_name = 'yyreader')
 page_time = None
 
+# Find the first subdirectory that contains a file that ends in 'ext'.
 def dive(dir, ext = 'jpg'):
     for f in os.listdir(dir):
         if (re.search(r'^\.', f)): continue
