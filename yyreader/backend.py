@@ -11,7 +11,8 @@ import sqlite3
 import sys
 import re
 import shutil
-from . import comic, parser
+import yyreader.comic
+from . import parser
 
 config = None
 
@@ -197,13 +198,15 @@ def add_comic(comic, db = None):
 
     local_db.commit()
 
-    cover_dir = config['default']['cache_dir'] + '/covers/'
-    os.makedirs(cover_dir, exist_ok = True)
-    cover_file = f'{cover_dir}/{comic.md5()}.jpg'
-    cover_data = comic.page(1, crop = False, thumbnail=True)
+    #cover_dir = config['default']['cache_dir'] + '/covers/'
+    #os.makedirs(cover_dir, exist_ok = True)
+    #cover_file = f'{cover_dir}/{comic.md5()}.jpg'
+    #cover_data = comic.page(1, crop = False, thumbnail=True)
 
-    with open(cover_file, 'bw') as f:
-        f.write(cover_data)
+    #with open(cover_file, 'bw') as f:
+    #    f.write(cover_data)
+
+    generate_cover(comic_id, db = local_db)
 
     comic_data = get_comic_data_by_id(comic_id, db = local_db)
 
@@ -308,15 +311,33 @@ def delete_beacon(name, db = None):
         local_db.close()
     
 
-#def generate_cover(comic, force = False):
-#    hash = comic.md5()
-#    cover_file = get_cover_file(id, hash)
-#
-#    if (!os.path.isfile(cover_file) or force is True):
-#        cover_data = comic.page(1, crop = False, thumbnail=True)
-#
-#        with open(cover_file, 'bw') as f:
-#            f.write(cover_data)
+def generate_cover(id = None, comic = None, force = False, db = None):
+    comic_data = None
+    if (comic is None):
+        if (id is None):
+            raise Exception("Neither comic nor id specific for cover generation.")
+
+        comic_data = get_comic_data_by_id(id, db = db)
+        comic = yyreader.comic.comic(config['default']['comic_dir'] + '/' + comic_data['path'])
+    
+    if (id is None):
+        if (comic is None):
+            raise Exception("Neither id nor comic specific for cover generation.")
+        comic_data = get_comic_data_by_file(comic.file, db = db)
+        id = comic_data['id']
+
+    if (comic is None or comic_data is None):
+        raise Exception("can't create comic object.")
+
+    # TODO: figure out what to do when the hash in the database doesn't match the file (?!)
+    hash = comic_data['hash']
+    cover_file = get_cover_file(id, hash = hash)
+
+    if (os.path.exists(cover_file) is False or force is True):
+        cover_data = comic.page(1, crop = False, thumbnail=True)
+
+        with open(cover_file, 'bw') as f:
+            f.write(cover_data)
 
 
 def get_beacon(name, db = None):
@@ -353,17 +374,29 @@ def get_beacons():
     db.close()
     return beacons
 
+
+def get_comic_data_by_file(file, db = None):
+    path = re.sub( config['default']['comic_dir'], '', file)
+    fileName = os.path.split(file)[1],
+
+    sql = { 'select': 'comic_info.volume, comic_info.number as issue, comic_info.date, comic_info.id, comic.path, comic.fileName, comic_info.read, comic_info.currentPage, comic_info.hash, comic.id as comic_id, comic_info.publisher, comic_info.series', 'from':'comic_info, comic', 'where':'comic.comicInfoId=comic_info.id and comic.path = ? and comic.fileName = ?', 'params':[path, fileName]}
+
+    return get_comic_data(sql, db = db)
+
+
+def get_comic_data_by_id(id, db = None):
+    sql = { 'select': 'comic_info.volume, comic_info.number as issue, comic_info.date, comic_info.id, comic.path, comic.fileName, comic_info.read, comic_info.currentPage, comic_info.hash, comic.id as comic_id, comic_info.publisher, comic_info.series', 'from':'comic_info, comic', 'where':'comic.comicInfoId=comic_info.id and comic_info.id = ?', 'params':[id]}
+
+    return get_comic_data(sql, db = db)
+
+
 def get_comic_data_by_series(series, issue, date, db = None):
     yacreader_date = convert_date_to_yacreader(date)
 
-    sql = { 'select': 'comic_info.volume, comic_info.number as issue, comic_info.date, comic_info.id, comic.path, comic_info.read, comic_info.currentPage, comic_info.hash, comic.id as comic_id, comic_info.publisher, comic_info.series', 'from':'comic_info, comic', 'where':'comic.comicInfoId=comic_info.id and comic_info.series = ? and comic_info.number = ? and comic_info.date = ?', 'params':[series, issue, yacreader_date]}
+    sql = { 'select': 'comic_info.volume, comic_info.number as issue, comic_info.date, comic_info.id, comic.path, comic.fileName, comic_info.read, comic_info.currentPage, comic_info.hash, comic.id as comic_id, comic_info.publisher, comic_info.series', 'from':'comic_info, comic', 'where':'comic.comicInfoId=comic_info.id and comic_info.series = ? and comic_info.number = ? and comic_info.date = ?', 'params':[series, issue, yacreader_date]}
 
     return get_comic_data(sql, db = db)
 
-def get_comic_data_by_id(id, db = None):
-    sql = { 'select': 'comic_info.volume, comic_info.number as issue, comic_info.date, comic_info.id, comic.path, comic_info.read, comic_info.currentPage, comic_info.hash, comic.id as comic_id, comic_info.publisher, comic_info.series', 'from':'comic_info, comic', 'where':'comic.comicInfoId=comic_info.id and comic_info.id = ?', 'params':[id]}
-
-    return get_comic_data(sql, db = db)
 
 def get_comic_data(sql, db = None):
     #print("get_comic()", sql)
@@ -397,6 +430,7 @@ def get_comic_data(sql, db = None):
         date = convert_yacreader_date(row[2])
         id = row['id']
         path = row['path']
+        fileName = row['fileName']
         read = row['read']
         read = True if read > 0 else False
         current_page = row['currentPage']
@@ -437,7 +471,7 @@ def get_comic_data(sql, db = None):
         if (other_read is not None and len(other_read)>0):
             previous_read = True
 
-        comic_data = { 'id':id, 'series':series, 'volume':volume, 'issue':issue, 'date':date, 'path': path, 'read':read, 'current_page':current_page, 'hash':hash, 'publisher':publisher, 'fore_id':fore_id, 'aft_id': aft_id, 'labels':labels, 'read_previous': read_previous, 'start_date':start_date, 'end_date':end_date, 'mod_date':mod_date }
+        comic_data = { 'id':id, 'series':series, 'volume':volume, 'issue':issue, 'date':date, 'path': path, 'read':read, 'current_page':current_page, 'hash':hash, 'publisher':publisher, 'fore_id':fore_id, 'aft_id': aft_id, 'labels':labels, 'read_previous': read_previous, 'start_date':start_date, 'end_date':end_date, 'mod_date':mod_date, 'fileName':fileName}
 
     if (db is None):
         #print("closing database")
@@ -571,6 +605,11 @@ def get_comics_data(sql, db = None):
 def get_cover(id, hash = None):
     cover_data = None
     cover_file = get_cover_file(id, hash = hash)
+
+    if (os.path.exists(cover_file) is False):
+        print(f"{cover_file} doesn't exist.")
+        generate_cover(id = id)
+
     with (open(cover_file, 'rb') as f):
         cover_data = f.read()
     return cover_data
