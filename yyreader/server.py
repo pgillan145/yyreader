@@ -58,7 +58,8 @@ def before_request():
             decoded = base64.urlsafe_b64decode(authorized.encode())
             decrypted = rsa.decrypt(decoded, privateKey).decode()
         except Exception as e:
-            print("authorization token decription failed")
+            #print("authorization token decription failed")
+            pass
 
     if (request.path != '/login' and 'password' in config['server'] and config['server']['password'] is not None and decrypted != config['server']['password'] ):
         return redirect('/login')

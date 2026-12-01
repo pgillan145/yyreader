@@ -12,8 +12,8 @@ if (yyreader_config['server']['log_file']):
 if (eval(yyreader_config['server']['debug'])):
     loglevel = "DEBUG"
 
-threads = 3
-workers = 1
+if ('threads' in yyreader_config['server']):
+    threads = yyreader_config['server']['threads']
 
 # set to true to force gunicorn to auto reload files during development
 reload = False

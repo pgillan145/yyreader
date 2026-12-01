@@ -43,7 +43,8 @@ port = 8616
 # enable debugging mode on the flask server, default: False
 debug = False
 
-# Set this value to require password access
+# Set this value in plaintext to require password access. Probably not secure, but it's more for bots
+# and randos than hackers.
 #password = 
 
 # If this value is set, requests from any other ip not included in the comma separated list will return a 400 error
@@ -52,6 +53,9 @@ debug = False
 
 # Log server output to this file
 #log_file = 
+
+# Flask app servers that support threads may read this value. Default: whatever the app server does
+#threads =
 
 [reader]
 overlap_percent = 5
