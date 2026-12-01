@@ -51,8 +51,9 @@ debug = False
 #allow_ip =
 
 
-# Log server output to this file
-#log_file = 
+# Flask app server-specific logs
+#access_log_file = 
+#error_log_file = 
 
 # Flask app servers that support threads may read this value. Default: whatever the app server does
 #threads =
