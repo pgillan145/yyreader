@@ -25,7 +25,7 @@ def connect():
     if (os.path.exists(db_file) is None):
         raise Exception("{} does not exist".format(db_file))
 
-    print("creating new database object")
+    #print("creating new database object")
 
     db = sqlite3.connect(db_file)
     db.row_factory = sqlite3.Row
@@ -41,7 +41,7 @@ def init_db(db = None):
         config = minorimpact.config.getConfig(script_name = 'yyreader')
 
     if (db is None):
-        db = connect()
+        local_db = connect()
     else:
         local_db = db
 

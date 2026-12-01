@@ -850,7 +850,8 @@ class comic():
         if (self._server is True):
             #TODO: use this to dump the files to disk so we can read the files rather than opening the zip file every time,
             #   jsut to see if that's faster.
-            print("SERVER")
+            #print("SERVER")
+            pass
 
         command = None
         if (self.is_cbr()):
