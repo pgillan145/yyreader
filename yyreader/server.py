@@ -315,24 +315,15 @@ def dates(year = None, month = None):
         response.set_cookie('date', '/dates/{}/{}|{}/{}'.format(year, month, month, year), max_age=60*60*24*365)
         return response
 
-@app.route('/cover/<int:id>')
-def cover(id):
+@app.route('/cover/<int:id>/<hash>')
+def cover(id, hash=None):
     cover_file = None
 
-    #if (id in comic_cache):
-    #    cover_file = comic_cache[id]['cover']
-    #else:
-    #    y = backend.get_comic_data_by_id(id)
-    #    comic_cache[id] = {}
-    #    comic_cache[id]['yacreader'] = y
-    #    comic_cache[id]['comic'] = comic.comic(comic_dir + '/' + y['path'])
-    #    cover_file = backend.get_cover_file(id, hash = y['hash'])
-    #    comic_cache[id]['cover'] = cover_file
-    #    comic_cache[id]['date'] = datetime.now()
-
-    db = get_db()
-
-    cover_data = backend.get_cover(id, db = db)
+    # If we include the hash, it will read the cached cover file directly and doesn't need a database connection. If it can't do that it will establish
+    #   it's own connection and do what it needs to do.
+    # TODO: I know there's an issue where the hash in the database no longer matches the actual file, and in that case this will generate a new
+    #   cover every time. I don't know what to do about that.
+    cover_data = backend.get_cover(id, hash = hash)
 
     if (cover_data is not None):
         return Response(cover_data, mimetype = 'image/jpeg')

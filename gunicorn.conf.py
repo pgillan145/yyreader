@@ -14,4 +14,4 @@ if (eval(yyreader_config['server']['debug'])):
 
 
 # set to true to force gunicorn to auto reload files during development
-reload = True
+reload = False
