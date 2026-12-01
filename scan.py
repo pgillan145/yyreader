@@ -41,9 +41,9 @@ def main():
         args.verbose = True
         args.debug = True
 
-    yyreader.backend.init_db()
 
     db = yyreader.backend.connect()
+    yyreader.backend.init_db(db = db)
     cur = db.cursor()
 
     comic_dir = config['default']['comic_dir']

@@ -25,19 +25,27 @@ def connect():
     if (os.path.exists(db_file) is None):
         raise Exception("{} does not exist".format(db_file))
 
+    #print("creating new database object")
+
     db = sqlite3.connect(db_file)
     db.row_factory = sqlite3.Row
+
+    init_db(db = db)
+
     return db
 
-def init_db():
+def init_db(db = None):
     global config
 
     if (config is None):
         config = minorimpact.config.getConfig(script_name = 'yyreader')
 
+    if (db is None):
+        db = connect()
+    else:
+        local_db = db
 
-    db = connect()
-    cursor = db.cursor()
+    cursor = local_db.cursor()
 
     cursor.execute('CREATE TABLE IF NOT EXISTS comic_info (id INTEGER PRIMARY KEY,title TEXT,coverPage INTEGER DEFAULT 1,numPages INTEGER,number INTEGER,isBis BOOLEAN,count INTEGER,volume TEXT,storyArc TEXT,arcNumber INTEGER,arcCount INTEGER,genere TEXT,writer TEXT,penciller TEXT,inker TEXT,colorist TEXT,letterer TEXT,coverArtist TEXT,date TEXT,publisher TEXT,format TEXT,color BOOLEAN,ageRating BOOLEAN,synopsis TEXT,characters TEXT,notes TEXT,hash TEXT UNIQUE NOT NULL,edited BOOLEAN DEFAULT 0,read BOOLEAN DEFAULT 0,hasBeenOpened BOOLEAN DEFAULT 0,rating INTEGER DEFAULT 0,currentPage INTEGER DEFAULT 1, bookmark1 INTEGER DEFAULT -1, bookmark2 INTEGER DEFAULT -1, bookmark3 INTEGER DEFAULT -1, brightness INTEGER DEFAULT -1, contrast INTEGER DEFAULT -1, gamma INTEGER DEFAULT -1, comicVineID TEXT,lastTimeOpened INTEGER,coverSizeRatio REAL,originalCoverSize STRING,manga BOOLEAN DEFAULT 0, added INTEGER, type INTEGER DEFAULT 0, editor TEXT, imprint TEXT, teams TEXT, locations TEXT, series TEXT, alternateSeries TEXT, alternateNumber TEXT, alternateCount INTEGER, languageISO TEXT, seriesGroup TEXT, mainCharacterOrTeam TEXT, review TEXT, tags TEXT)')
     cursor.execute('CREATE TABLE IF NOT EXISTS folder (id INTEGER PRIMARY KEY,parentId INTEGER NOT NULL,name TEXT NOT NULL,path TEXT NOT NULL,finished BOOLEAN DEFAULT 0,completed BOOLEAN DEFAULT 1,numChildren INTEGER,firstChildHash TEXT,customImage TEXT,manga BOOLEAN DEFAULT 0, added INTEGER, updated INTEGER, type INTEGER DEFAULT 0,FOREIGN KEY(parentId) REFERENCES folder(id) ON DELETE CASCADE)')
@@ -57,7 +65,7 @@ def init_db():
     cursor.execute('CREATE TABLE IF NOT EXISTS link (id INTEGER PRIMARY KEY, name TEXT, foreComicId INTEGER NOT NULL, aftComicId INTEGER NOT NULL, mod_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(foreComicId) REFERENCES comic_info(id) ON DELETE CASCADE, FOREIGN KEY(aftComicId) REFERENCES comic_info(id) ON DELETE CASCADE)')
     cursor.execute('CREATE TABLE IF NOT EXISTS read_log (id INTEGER PRIMARY KEY, start_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP, currentPage INTEGER default 1, end_date TIMESTAMP, comicInfoId INTEGER NOT NULL, mod_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(comicInfoId) REFERENCES comic_info(id) ON DELETE CASCADE)')
     cursor.execute('CREATE TABLE IF NOT EXISTS quit_series (id INTEGER PRIMARY KEY, series TEXT NOT NULL, volume TEXT NOT NULL, mod_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP)')
-    db.commit()
+    local_db.commit()
 
     # Add indexes
     indexes = [
@@ -75,7 +83,7 @@ def init_db():
     for index in indexes:
         try:
             cursor.execute(index)
-            db.commit()
+            local_db.commit()
         except Exception as e:
             if (re.search('^index (.+) already exists$', str(e)) is None):
                 raise e
@@ -88,12 +96,13 @@ def init_db():
     for insert in inserts:
         try:
             cursor.execute(insert)
-            db.commit()
+            local_db.commit()
         except Exception as e:
             if (re.search(r'^UNIQUE constraint failed: folder\.id', str(e)) is None):
                 raise e
 
-    db.close()
+    if (db is None):
+        local_db.close()
 
 def add_beacon(name, db = None):
     if (db is None):
@@ -294,7 +303,6 @@ def convert_yacreader_date(yacreader_date):
 
 def delete_beacon(name, db = None):
     if (db is None):
-        #print("opening database")
         local_db = connect()
     else:
         local_db = db
@@ -307,7 +315,6 @@ def delete_beacon(name, db = None):
         print("delete beacon", e)
 
     if (db is None):
-        #print("closing database")
         local_db.close()
     
 
@@ -331,7 +338,7 @@ def generate_cover(id = None, comic = None, force = False, db = None):
 
     # TODO: figure out what to do when the hash in the database doesn't match the file (?!)
     hash = comic_data['hash']
-    cover_file = get_cover_file(id, hash = hash)
+    cover_file = get_cover_file(id, hash = hash, db = db)
 
     if (os.path.exists(cover_file) is False or force is True):
         cover_data = comic.page(1, crop = False, thumbnail=True)
@@ -360,9 +367,13 @@ def get_beacon(name, db = None):
         local_db.close()
     return beacon
 
-def get_beacons():
-    db = connect()
-    cursor = db.cursor()
+def get_beacons(db = None):
+    if (db is None):
+        local_db = connect()
+    else:
+        local_db = db
+
+    cursor = local_db.cursor()
     cursor.execute('select id, name, mod_date from beacon order by mod_date desc')
     rows = cursor.fetchall()
     beacons = []
@@ -371,7 +382,8 @@ def get_beacons():
         name = row[1]
         mod_date = row[2]
         beacons.append({ 'id':id, 'name':name, 'mod_date':mod_date })
-    db.close()
+    if (db is None):
+        local_db.close()
     return beacons
 
 
@@ -410,7 +422,6 @@ def get_comic_data(sql, db = None):
         raise Exception("SQL not defined")
 
     if (db is None):
-        #print("opening database")
         local_db = connect()
     else:
         local_db = db
@@ -480,7 +491,6 @@ def get_comic_data(sql, db = None):
         comic_data = { 'id':id, 'series':series, 'volume':volume, 'issue':issue, 'date':date, 'path': path, 'read':read, 'current_page':current_page, 'hash':hash, 'publisher':publisher, 'fore_id':fore_id, 'aft_id': aft_id, 'labels':labels, 'read_previous': read_previous, 'start_date':start_date, 'end_date':end_date, 'mod_date':mod_date, 'fileName':fileName}
 
     if (db is None):
-        #print("closing database")
         local_db.close()
 
     #if (comic_data is None):
@@ -608,22 +618,22 @@ def get_comics_data(sql, db = None):
     return sorted(comics, key=lambda x:(x['date'], x['series'], x['volume']) )
 
 
-def get_cover(id, hash = None):
+def get_cover(id, hash = None, db = None):
     cover_data = None
-    cover_file = get_cover_file(id, hash = hash)
+    cover_file = get_cover_file(id, hash = hash, db = db)
 
     if (os.path.exists(cover_file) is False):
         print(f"{cover_file} doesn't exist.")
-        generate_cover(id = id)
+        generate_cover(id = id, db = db)
 
     with (open(cover_file, 'rb') as f):
         cover_data = f.read()
     return cover_data
 
 
-def get_cover_file(id, hash = None):
+def get_cover_file(id, hash = None, db = None):
     if (hash is None):
-        comic = get_comic_data_by_id(id)
+        comic = get_comic_data_by_id(id, db = db)
         hash = comic['hash']
 
     cover_dir = config['default']['cache_dir'] + '/covers/'
@@ -684,17 +694,21 @@ def get_history(db = None, filter = None):
 
     return sorted(comics, key=lambda x:(x['end_date'] if (x['end_date'] is not None) else x['mod_date']), reverse = True)
 
-def get_labels():
-    local_db = connect()
-    cursor =  local_db.connect()
+def get_labels(db = None):
+    if (db is None):
+        local_db = connect()
+    else:
+        local_db = db
 
+    cursor =  local_db.cursor()
     labels = []
     cursor.execute('select distinct(label.name) as name from label order by name')
     rows = cursor.fetchall()
     for row in rows:
         labels.append(row[0])
 
-    local_db.close()
+    if (db is None):
+        local_db.close()
     return labels
 
 def get_months(year, db = None):
@@ -734,6 +748,7 @@ def get_head_comic(id, db = None):
         local_db = connect()
     else:
         local_db = db
+
     cursor = local_db.cursor()
 
     y = get_comic_data_by_id(id, db = local_db)
@@ -744,9 +759,13 @@ def get_head_comic(id, db = None):
         local_db.close()
     return y
 
-def get_labels():
-    db = connect()
-    cursor = db.cursor()
+def get_labels(db = None):
+    if (db is None):
+        local_db = connect()
+    else:
+        local_db = db
+
+    cursor = local_db.cursor()
     labels = []
     sql = { 'select': 'distinct(label.name)', 'from':'label', 'where':'label.name is not NULL', 'params':[] }
     cursor.execute(build_sql(sql), sql['params'])
@@ -755,29 +774,25 @@ def get_labels():
         if (row[0] is None):
             continue
         labels.append(row[0])
-    db.close()
+    if (db is None):
+        local_db.close()
     return sorted(labels, key=lambda x: x)
 
 def get_next_comic(id, db = None, traversal = 'date'):
-    if (db is None):
-        local_db = connect()
-    else:
-        local_db = db
-    cursor = local_db.cursor()
 
     comic_data = None
 
-    y = get_comic_data_by_id(id, db = local_db)
+    y = get_comic_data_by_id(id, db = db)
     if (y['aft_id'] is not None):
-        comic_data = get_comic_data_by_id(y['aft_id'], db = local_db)
+        comic_data = get_comic_data_by_id(y['aft_id'], db = db)
     else:
-        head = get_head_comic(id, db = local_db)
+        head = get_head_comic(id, db = db)
 
         if (traversal == 'date'):
             (year, month) = head['date'].strftime('%Y|%-m').split('|')
             year = int(year)
             month = int(month)
-            issues = get_comics_data_by_date(year, month, db = local_db)
+            issues = get_comics_data_by_date(year, month, db = db)
             i = 0
             for issue in issues:
                 if (issue['id'] == head['id']):
@@ -798,69 +813,55 @@ def get_next_comic(id, db = None, traversal = 'date'):
                         current = i
                     i = i + 1
                 if (comic_data is None):
-                    (year, month) = get_next_date(year, month, db = local_db)
+                    (year, month) = get_next_date(year, month, db = db)
                     if (year is None or month is None):
                         break
-                    issues = get_comics_data_by_date(year, month, db = local_db)
+                    issues = get_comics_data_by_date(year, month, db = db)
                     current = -1
         elif (traversal == 'current'):
-            current_comics = get_comics_data_by_current(db = local_db)
+            current_comics = get_comics_data_by_current(db = db)
             for c in current_comics:
                 if (c['date'] >= head['date'] and c['id'] != head['id']):
                     comic_data = c
                     break
 
-    if (db is None):
-        local_db.close()
     return comic_data
 
 def get_next_date(year, month, db = None):
-    if (db is None):
-        local_db = connect()
-    else:
-        local_db = db
-    cursor = local_db.cursor()
 
     year = int(year)
     month = int(month)
     next_year = None
     next_month = None
-    months = get_months(year, db = local_db)
+    months = get_months(year, db = db)
     if (len(months) == 0 or month == months[len(months)-1]):
-        years = get_years(db = local_db)
+        years = get_years(db = db)
         for i in range(0, len(years)):
             if (years[i] == year and i < (len(years) - 1)):
                 next_year = years[i+1]
                 break
         if (next_year is not None):
-            months = get_months(next_year, db = local_db)
+            months = get_months(next_year, db = db)
             if (len(months) > 0): next_month = months[0]
     else:
         next_year = year
         next_month = month + 1
-    if (db is None):
-        local_db.close()
+
     return (next_year, next_month)
 
 def get_previous_comic(id, db = None, traversal = 'date'):
-    if (db is None):
-        local_db = connect()
-    else:
-        local_db = db
-    cursor = local_db.cursor()
-
     comic_data = None
-    y = get_comic_data_by_id(id, local_db)
+    y = get_comic_data_by_id(id, db)
 
     if (y['fore_id'] is not None):
-        comic_data = get_comic_data_by_id(y['fore_id'], db = local_db)
+        comic_data = get_comic_data_by_id(y['fore_id'], db = db)
     else:
         if (traversal == 'date'):
             (year, month) = y['date'].strftime('%Y|%-m').split('|')
             year = int(year)
             month = int(month)
             #print(year, month)
-            issues = get_comics_data_by_date(year, month, db = local_db)
+            issues = get_comics_data_by_date(year, month, db = db)
 
             i = len(issues) - 1
             for issue in list(reversed(issues)):
@@ -883,57 +884,51 @@ def get_previous_comic(id, db = None, traversal = 'date'):
                         current = i
                     i = i - 1
                 if (comic_data is None):
-                    (year, month) = get_previous_date(year, month, db = local_db)
+                    (year, month) = get_previous_date(year, month, db = db)
                     if (year is None or month is None):
                         break
-                    issues = get_comics_data_by_date(year, month, db = local_db)
+                    issues = get_comics_data_by_date(year, month, db = db)
                     current = len(issues)
         elif (traversal == 'current'):
-            current_comics = get_comics_data_by_current(db = local_db)
+            current_comics = get_comics_data_by_current(db = db)
             current_comics = sorted(current_comics, key = lambda x:(x['date']), reverse = True)
             for c in current_comics:
                 if (c['date'] <= y['date'] and c['id'] != y['id']):
                     comic_data = c
                     break
 
-    if (db is None):
-        local_db.close()
     return comic_data
 
 def get_previous_date(year, month, db = None):
-    if (db is None):
-        local_db = connect()
-    else:
-        local_db = db
-    cursor = local_db.cursor()
 
     year = int(year)
     month = int(month)
     prev_year = None
     prev_month = None
-    months = get_months(year, db = local_db)
+    months = get_months(year, db = db)
     if (len(months) == 0 or month == months[0]):
-        years = get_years()
+        years = get_years(db = local_db)
         for i in range(0, len(years)):
             if (years[i] == year and i > 0):
                 prev_year = years[i-1]
                 break
 
         if (prev_year is not None):
-            months = get_months(prev_year, db = local_db)
+            months = get_months(prev_year, db = db)
             if (len(months) > 0): prev_month = months[len(months)-1]
     else:
         prev_year = year
         prev_month = month - 1
 
-    if (db is None):
-        local_db.close()
-
     return (prev_year, prev_month)
 
-def get_publishers():
-    db = connect()
-    cursor = db.cursor()
+def get_publishers(db = None):
+    if (db is None):
+        local_db = connect()
+    else:
+        local_db = db
+
+    cursor = local_db.cursor()
     publishers = []
     sql = { 'select': 'distinct(comic_info.publisher)',
             'from':'comic_info',
@@ -945,12 +940,17 @@ def get_publishers():
         if (row[0] is None):
             continue
         publishers.append(row[0])
-    db.close()
+    if (db is None):
+        local_db.close()
     return sorted(publishers, key=lambda x: x)
 
-def get_seriess(filter = None):
-    db = connect()
-    cursor = db.cursor()
+def get_seriess(filter = None, db = None):
+    if (db is None):
+        local_db = connect()
+    else:
+        local_db = db
+
+    cursor = local_db.cursor()
 
     sql = { 'select': 'comic_info.id, comic_info.volume, comic_info.series, comic.path, comic_info.date, comic_info.number', 'from':'comic_info, comic', 'where':'comic.comicInfoId=comic_info.id', 'params': []}
     if (filter is not None):
@@ -977,7 +977,7 @@ def get_seriess(filter = None):
             new_series = parser.massage_series(new_series, reverse=True)
             #print("series missing from {}, setting to {}".format(path, new_series))
             cursor.execute("update comic_info set series=? where id=? and volume = ?", (new_series, id, volume, ))
-            db.commit()
+            local_db.commit()
             series = new_series
 
         # This was fix a database issue where everything used to be in volume instead of series.
@@ -987,7 +987,7 @@ def get_seriess(filter = None):
             new_volume = m[2]
             if (series + new_volume not in updates):
                 cursor.execute("update comic_info set series=?, volume=? where series is NULL and volume=? and id=?", (series, new_volume, volume, id,))
-                db.commit()
+                local_db.commit()
                 updates[series+new_volume] = 1
             volume = new_volume
 
@@ -996,26 +996,28 @@ def get_seriess(filter = None):
             #series = parser.massage_series(parsed_data['series'], reverse=True)
             series = parsed_data['series']
             cursor.execute("update comic_info set series=? where series is NULL and id=?", (series, id,))
-            db.commit()
+            local_db.commit()
             #print(f"parsed series from filename: '{series}'")
         if (volume is None):
             volume = parsed_data['volume']
             #print(f"parsed volume for '{series}' from filename: '{volume}'")
             cursor.execute("update comic_info set volume=? where volume is NULL and id=?", (volume, id,))
-            db.commit()
+            local_db.commit()
         if (date is None):
             date = f"{parsed_data['day']}/{parsed_data['month']}/{parsed_data['year']}"
             #print(f"parsed date for '{series} ({volume})' from filename: '{date}'")
             cursor.execute("update comic_info set date=? where date is NULL and id=?", (date, id,))
-            db.commit()
+            local_db.commit()
         if (number is None):
             number = parsed_data['issue']
             #print(f"parsed number for '{series} ({volume})' from filename: '{number}'")
             cursor.execute("update comic_info set number=? where number is NULL and id=?", (number, id,))
-            db.commit()
+            local_db.commit()
 
         seriess['{} ({})'.format(series, volume)] = 1
-    db.close()
+    if (db is None):
+        local_db.close()
+
     return sorted(seriess.keys(), key=lambda x:x.lower())
 
 def get_read_previous(series, volume, db = None):
@@ -1049,6 +1051,7 @@ def get_years(db = None):
         local_db = connect()
     else:
         local_db = db
+
     cursor = local_db.cursor()
     years = []
     cursor.execute('select distinct(date) from comic_info')
@@ -1079,8 +1082,10 @@ def link(foreid, aftid, db = None):
     except Exception as e:
         if (re.search('^UNIQUE constraint failed:', str(e)) is None):
             raise e
+
     if (db is None):
         local_db.close()
+
 
 def mark_unread(id, db = None):
     if (db is None):
@@ -1098,6 +1103,7 @@ def mark_unread(id, db = None):
 
     if (db is None):
         local_db.close()
+
 
 def quit_series(series, db = None):
     if (db is None):
@@ -1122,40 +1128,29 @@ def quit_series(series, db = None):
 def scan(comic, db = None, verbose = False):
     if (verbose):
         pass
-    if (db is None):
-        local_db = connect()
-    else:
-        local_db = db
 
-    cursor = local_db.cursor()
+    folder_id = get_folder_id(comic, db = db)
 
-    folder_id = get_folder_id(comic, db = local_db)
-
-    comic_data = get_comic_data_by_series(comic.series(), comic.issue(), comic.date(), db = local_db)
+    comic_data = get_comic_data_by_series(comic.series(), comic.issue(), comic.date(), db = db)
     if (comic_data is None):
         if (verbose):
             print("")
             print(f"adding '{comic.file}'")
         try:
-            comic_data = add_comic(comic, db = local_db)
+            comic_data = add_comic(comic, db = db)
         except Exception as e:
-            if (db is None):
-                print("closing database")
-                local_db.close()
             raise(e)
 
     if (comic_data is None):
-        if (db is None):
-            print("closing database, no comic_data")
-            local_db.close()
         raise Exception("couldn't add comic to database")
 
-    if (db is None):
-        print("closing database, done scan")
-        local_db.close()
 
-def set_labels(id, labels):
-    local_db = connect()
+def set_labels(id, labels, db = None):
+    if (db is None):
+        local_db = connect()
+    else:
+        local_db = db
+
     cursor = local_db.cursor()
 
     comic_id = cursor.execute('select id from comic where comicInfoId=?', (id, )).fetchone()[0]
@@ -1165,28 +1160,40 @@ def set_labels(id, labels):
         cursor.execute('insert into comic_label (label_id,comic_id, ordering) select label.id, ?, ? from label where label.name = ?', (comic_id, count+1, label))
 
     local_db.commit()
-    local_db.close()
+    if (db is None):
+        local_db.close()
     return
 
-def unlink(aftid):
-    db = connect()
-    cursor = db.cursor()
+def unlink(aftid, db = None):
+    if (db is None):
+        local_db = connect()
+    else:
+        local_db = db
+
+    cursor = local_db.cursor()
     try:
         cursor.execute('delete from link where aftComicId = ?', (aftid, ))
-        db.commit()
+        local_db.commit()
     except Exception as e:
         raise e
-    db.close()
+    #db.close()
+    if (db is None):
+        local_db.close()
 
-def update_beacon(name):
-    db = connect()
+def update_beacon(name, db = None):
+    if (db is None):
+        local_db = connect()
+    else:
+        local_db = db
+
     cursor = db.cursor()
     try:
         cursor.execute('update beacon set mod_date =  CURRENT_TIMESTAMP where name = ?', (name, ))
-        db.commit()
+        local_db.commit()
     except Exception as e:
         pass
-    db.close()
+    if (db is None):
+        local_db.close()
 
 def update_read_log(id, page, page_count = None, db = None):
     if (db is None):

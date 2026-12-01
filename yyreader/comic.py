@@ -94,11 +94,12 @@ class comic():
     #_page_count = None
     #files = []
 
-    def __init__(self, file, cache = {}, verbose = False, debug = False):
+    def __init__(self, file, cache = {}, verbose = False, debug = False, server = False):
         self.data = {}
         self.data_dir = None
         self.temp_dir = None
         self._page_count = None
+        self._server = server
         self.files = []
 
         if (re.search('^/', file) is None):
@@ -127,8 +128,7 @@ class comic():
 
         self._read_data(verbose = verbose, debug = debug)
         self.cache = cache
-        #print("_read_data()")
-        #print(self.data)
+
 
     def __repr__(self):
         return self.file
@@ -654,6 +654,7 @@ class comic():
         #print("left:", left)
         return (left, top, w-right, h-bottom)
 
+
     def _page_img(self, number, crop = True):
         global page_time
         #page_time = datetime.datetime.now()
@@ -675,10 +676,6 @@ class comic():
             result = subprocess.run(command, capture_output = True)
             tmp = BytesIO()
             tmp.write(result.stdout)
-            #tmpfile = "/home/fafafauxhigh/test.webp"
-            #f = open(tmpfile, 'bw')
-            #f.write(tmp.getvalue())
-            #f.close()
             #img = Image.open(tmp, formats=['JPEG'])
             img = Image.open(tmp, formats=['JPEG','WEBP','PNG'])
             #img = Image.open(tmp)
@@ -691,7 +688,7 @@ class comic():
             #print("cropped:",(datetime.datetime.now() - page_time).total_seconds())
             pass
 
-        #if md5(img.tobytes()).hexdigest() == '0e6eed12c279a1188930ace4dcd14457'
+        # if md5(img.tobytes()).hexdigest() == '0e6eed12c279a1188930ace4dcd14457'
         # then this is a "credit" page, but I don't know what to do with that information
         # because we look at which pages are "valid" based on filename. We call a list of pages
         # a lot, and I wouldn't want to have to fully extract, read and perform a hash against
@@ -700,6 +697,7 @@ class comic():
         #print("loaded:",(datetime.datetime.now() - page_time).total_seconds())
 
         return img
+
 
     def page(self, number, crop = True, thumbnail = False, zoom = 1, section = 1):
         #test = img.crop((0, 0, 200, 200))
@@ -823,15 +821,13 @@ class comic():
         img = self._page_img(page, crop = crop)
         return img.size
 
+
     def _read_data(self, verbose = False, debug = False):
         """Collect as much information from the file as possible."""
 
         self.parse_data = parser.parse(self.file, verbose = verbose, debug = debug)
         if (self.parse_data is None or self.parse_data == {}):
             raise Exception("No info parsed from filename {}".format(self.file))
-
-        #print("FUCK comic._read_data")
-        #dump(self.parse_data)
 
         if (self.parse_data is not None):
             if ('day' in self.parse_data):
@@ -851,6 +847,11 @@ class comic():
             if ('year' in self.parse_data):
                 self.data['year'] = self.parse_data['year']
 
+        if (self._server is True):
+            #TODO: use this to dump the files to disk so we can read the files rather than opening the zip file every time,
+            #   jsut to see if that's faster.
+            print("SERVER")
+
         command = None
         if (self.is_cbr()):
             # rar p Marvel\ Two-in-One\ \(1974\)\ 031\ \(1977-09-01\).cbr "*/ComicInfo.xml"
@@ -867,6 +868,8 @@ class comic():
             # TODO: Find some way to ignore the garbage data in preexisting ComicInfo.xml files.  Leaning towards putting something in the Note
             #   field but I can't figure out how to get just one tag without having to iterate through though the whole thing twice.  I fucking
             #   hate XML.
+            #   Edit: This has partially been fixed by completely rewriting the ComicInfo.xml file when I process the files, but there might
+            #   be something here I still need to look at.
             for x in comicinfo:
                 if (x.tag in xml_map):
                     data_field = xml_map[x.tag]
