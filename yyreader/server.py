@@ -93,6 +93,12 @@ def get_comic_dir():
 
     return g.comic_dir
 
+def get_db():
+    if ('db' not in g):
+        g.db = backend.connect()
+
+    return g.db
+
 def get_config():
     if ('config' not in g):
         g.config =  minorimpact.config.getConfig(script_name = 'yyreader')
@@ -148,7 +154,7 @@ def get_home_link(year = None, month = None):
 
 @app.route('/arc/<arc>')
 def arc(arc = None):
-    db = backend.connect()
+    db = get_db()
     home = get_home_link()
     cursor = db.cursor()
     comics = []
@@ -157,7 +163,6 @@ def arc(arc = None):
     for row in cursor.execute('select id, storyArc, comicInfoId from comic_info_arc where storyArc=?', (arc,)).fetchall():
         comics.append({ 'yacreader':backend.get_comic_data_by_id(row['comicInfoId'], db = db) })
 
-    db.close()
     nav = { 'home':home }
     return render_template('comics.html',  items = comics, nav = nav)
 
@@ -166,7 +171,7 @@ def arc(arc = None):
 @app.route('/arclink/<int:aft_id>/<int:fore_id>')
 def arclink(aft_id = None, fore_id = None):
     home = get_home_link()
-    db = backend.connect()
+    db = get_db()
     cursor = db.cursor()
     comic_dir = get_comic_dir()
 
@@ -202,13 +207,13 @@ def arclink(aft_id = None, fore_id = None):
 
     c1 = comic.comic(comic_dir + '/' + arc_issue['path'])
     c2 = comic.comic(comic_dir + '/' + previous_issue['path'])
-    db.close()
+
     nav = { 'home':home }
     return render_template('arclink.html',  story_arc = storyArc, issue = arc_issue, issue_page_count = c1.page_count(),  previous_issue = previous_issue, previous_issue_page_count = c2.page_count(), nav = nav)
 
 @app.route('/arcs')
 def arcs():
-    db = backend.connect()
+    db = get_db()
     cursor = db.cursor()
     arcs = []
     #TODO: Add an index.
@@ -216,7 +221,6 @@ def arcs():
     for row in cursor.execute('select distinct(storyArc) as arc from comic_info_arc order by arc').fetchall():
         arcs.append({ 'url':'/arc/{}'.format(urllib.parse.quote(row['arc'])), 'text':row['arc'] })
 
-    db.close()
     nav = { 'home':True }
     return render_template('arcs.html',  items = arcs, nav = nav)
 
@@ -321,12 +325,8 @@ def cover(id):
     #    cover_file = backend.get_cover_file(id, hash = y['hash'])
     #    comic_cache[id]['cover'] = cover_file
     #    comic_cache[id]['date'] = datetime.now()
-    y = backend.get_comic_data_by_id(id)
-    cover_file = backend.get_cover_file(id, hash = y['hash'])
 
-    cover_data = None
-    with (open(cover_file, 'rb') as f):
-        cover_data = f.read()
+    cover_data = backend.get_cover(id)
 
     if (cover_data is not None):
         return Response(cover_data, mimetype = 'image/jpeg')
@@ -763,6 +763,13 @@ def take(year, month):
     beacon = '{}/{}'.format(year, month)
     backend.delete_beacon(beacon)
     return redirect('/dates/' + beacon)
+
+
+@app.teardown_request
+def teardown_request(Exception = None):
+    if ('db' in g):
+        g.db.close()
+
 
 @app.route('/traverse/<method>/<int:id>')
 def traverse(method, id):

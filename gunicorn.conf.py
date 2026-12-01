@@ -13,4 +13,5 @@ if (eval(yyreader_config['server']['debug'])):
     loglevel = "DEBUG"
 
 
+# set to true to force gunicorn to auto reload files during development
 reload = True

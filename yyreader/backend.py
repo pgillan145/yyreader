@@ -375,9 +375,15 @@ def get_beacons():
     return beacons
 
 
+def get_comic_by_id(id, db = None):
+    comic_data = get_comic_data_by_id(id, db = db)
+    comic = yyreader.comic.comic(config['default']['comic_dir'] + '/' + comic_data['path'])
+    return comic
+
+
 def get_comic_data_by_file(file, db = None):
     path = re.sub( config['default']['comic_dir'], '', file)
-    fileName = os.path.split(file)[1],
+    fileName = os.path.split(file)[1]
 
     sql = { 'select': 'comic_info.volume, comic_info.number as issue, comic_info.date, comic_info.id, comic.path, comic.fileName, comic_info.read, comic_info.currentPage, comic_info.hash, comic.id as comic_id, comic_info.publisher, comic_info.series', 'from':'comic_info, comic', 'where':'comic.comicInfoId=comic_info.id and comic.path = ? and comic.fileName = ?', 'params':[path, fileName]}
 
