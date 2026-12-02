@@ -316,8 +316,9 @@ def dates(year = None, month = None):
         response.set_cookie('date', '/dates/{}/{}|{}/{}'.format(year, month, month, year), max_age=60*60*24*365)
         return response
 
+@app.route('/cover/<int:id>')
 @app.route('/cover/<int:id>/<hash>')
-def cover(id, hash=None):
+def cover(id, hash = None):
     cover_file = None
 
     # If we include the hash, it will read the cached cover file directly and doesn't need a database connection. If it can't do that it will establish
@@ -498,12 +499,16 @@ def quit(series):
 
 @app.route('/read/<int:id>')
 @app.route('/read/<int:id>/<int:page>')
-@app.route('/read/<int:id>/<int:page>/<int:zoom>')
-@app.route('/read/<int:id>/<int:page>/<int:zoom>/<int:section>')
-def read(id, page = None, zoom = 1, section = 1):
+#@app.route('/read/<int:id>/<int:page>/<int:zoom>')
+#@app.route('/read/<int:id>/<int:page>/<int:zoom>/<int:section>')
+#def read(id, page = None, zoom = 1, section = 1):
+def read(id, page = None):
     linked = False
     comic_dir = get_comic_dir()
     db = get_db()
+
+    zoom = int(request.args.get('zoom')) if 'zoom' in request.args else 1 
+    section = int(request.args.get('section')) if 'section' in request.args else 1 
 
     # TODO: Experiment with removing the cache.  Up to this point there's been very little need to optimize, and since I started
     #   reading the image data directly from the file without unpacking it first it could be argued that caching as whole is
@@ -615,18 +620,18 @@ def read(id, page = None, zoom = 1, section = 1):
     if (page == 1 and section == 1 and back):
         previous_page_url =  back['url']
     elif (section > 1):
-        previous_page_url = '/read/{}/{}/{}/{}'.format(id, (page), zoom, section-1)
+        previous_page_url = '/read/{}/{}?zoom={}&section={}'.format(id, (page), zoom, section-1)
     elif (zoom > 1 and section == 1):
-        previous_page_url = '/read/{}/{}/{}/{}'.format(id, (page-1), zoom, zoom)
+        previous_page_url = '/read/{}/{}?zoom={}&section={}'.format(id, (page-1), zoom, zoom)
     else:
-        previous_page_url = '/read/{}/{}/{}'.format(id, (page-1), zoom)
+        previous_page_url = '/read/{}/{}?zoom={}'.format(id, (page-1), zoom)
 
 
     if (zoom > 1 and section < zoom):
-        next_page_url = '/read/{}/{}/{}/{}'.format(id, (page), zoom, section + 1)
+        next_page_url = '/read/{}/{}?zoom={}&section={}'.format(id, (page), zoom, section + 1)
     elif (page < c.page_count()):
         if (zoom == section or zoom == 1):
-            next_page_url = '/read/{}/{}/{}'.format(id, (page+1), zoom)
+            next_page_url = '/read/{}/{}?zoom={}'.format(id, (page+1), zoom)
     elif (page == c.page_count() and forth is not None):
         next_page_url =  forth['url']
 
@@ -641,13 +646,14 @@ def read(id, page = None, zoom = 1, section = 1):
     return response
 
 @app.route('/page/<int:id>/<int:page>')
-@app.route('/page/<int:id>/<int:page>/<int:zoom>')
-@app.route('/page/<int:id>/<int:page>/<int:zoom>/<int:section>')
-def page(id, page, zoom = 1, section = 1):
+def page(id, page):
     y = None
     comic_dir = get_comic_dir()
     config = get_config()
     db = get_db()
+
+    zoom = int(request.args.get('zoom')) if 'zoom' in request.args else 1 
+    section = int(request.args.get('section')) if 'section' in request.args else 1 
 
     #if (id in comic_cache):
     #    y = comic_cache[id]['yacreader']
